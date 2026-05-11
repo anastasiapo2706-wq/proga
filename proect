@@ -1,0 +1,304 @@
+
+import json
+import os
+from datetime import datetime
+
+#ФАЙЛЫ------------------------------------------------------
+
+FILE_ORDERS = "orders.json"
+
+def load_orders():
+    if not os.path.exists(FILE_ORDERS):
+        return []
+    with open(FILE_ORDERS, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def save_orders(orders):
+    with open(FILE_ORDERS, "w", encoding="utf-8") as f:
+        json.dump(orders, f, ensure_ascii=False, indent=2)
+
+def get_next_id(orders):
+    if not orders:
+        return 1
+    return max(o["id"] for o in orders) + 1
+
+#ФУНКЦИИ БИЗНЕС-ПРОЦЕССА-------------------------------------
+
+def show_menu():
+    print("\n" + "-" * 50)
+    print("        🍕 ПИЦЦЕРИЯ - УЧЁТ ЗАКАЗОВ 🍕")
+    print("-" * 50)
+    print("1. Все заказы")
+    print("2. Новый заказ")
+    print("3. Изменить статус заказа")
+    print("4. Отменить заказ")
+    print("5. Финансовый отчёт")
+    print("6. Поиск по клиенту")
+    print("0. Выход")
+    print("-" * 50)
+
+def show_orders(orders):
+    if not orders:
+        print("\n Нет ни одного заказа")
+        return
+    
+    print("\n" + "-" * 60)
+    print(f"{'ID':<5} {'Клиент':<20} {'Сумма':<10} {'Статус':<15} {'Дата'}")
+    print("-" * 60)
+    
+    for o in orders:
+        # Статус с эмодзи
+        status_icon = {
+            "новый": "🟡",
+            "готовится": "🔵",
+            "доставляется": "🟠",
+            "выполнен": "✅",
+            "отменён": "❌"
+        }.get(o["status"], "⚪")
+        
+        print(f"{o['id']:<5} {o['customer']:<20} {o['total']:>7.2f}₽   {status_icon} {o['status']:<12} {o['date']}")
+    
+    print("-" * 60)
+
+def new_order(orders):
+
+    print("\n--- НОВЫЙ ЗАКАЗ ---")
+    
+    customer = input("Имя клиента: ").strip()
+    if not customer:
+        print("Ошибка: имя не может быть пустым")
+        return
+    
+    menu = {
+        "1": {"name": "Маргарита", "price": 450},
+        "2": {"name": "Пепперони", "price": 550},
+        "3": {"name": "Гавайская", "price": 500},
+        "4": {"name": "Четыре сыра", "price": 600},
+        "5": {"name": "Мясная", "price": 650}
+    }
+    
+    print("\n МЕНЮ:")
+    print("1. Маргарита - 450₽")
+    print("2. Пепперони - 550₽")
+    print("3. Гавайская - 500₽")
+    print("4. Четыре сыра - 600₽")
+    print("5. Мясная - 650₽")
+    print("0. Завершить заказ")
+    
+    items = []
+    total = 0
+    
+    while True:
+        choice = input("\nВыберите пиццу (номер): ").strip()
+        
+        if choice == "0":
+            break
+        
+        if choice not in menu:
+            print("Неверный номер пиццы")
+            continue
+        
+        try:
+            qty = int(input(f"  Количество {menu[choice]['name']}: "))
+            if qty <= 0:
+                print("Количество должно быть больше 0")
+                continue
+        except ValueError:
+            print("Введите число")
+            continue
+        
+        item_total = menu[choice]["price"] * qty
+        items.append({
+            "name": menu[choice]["name"],
+            "qty": qty,
+            "price": menu[choice]["price"],
+            "item_total": item_total
+        })
+        total += item_total
+        print(f"  ✅ Добавлено: {menu[choice]['name']} x{qty} = {item_total}₽")
+    
+    if not items:
+        print("❌ Заказ пуст - отменено")
+        return
+
+    order = {
+        "id": get_next_id(orders),
+        "customer": customer,
+        "items": items,
+        "total": total,
+        "status": "новый",
+        "date": datetime.now().strftime("%d.%m.%Y %H:%M")
+    }
+    
+    orders.append(order)
+    save_orders(orders)
+    
+    print(f"\n✅ ЗАКАЗ №{order['id']} ПРИНЯТ!")
+    print(f"   Клиент: {customer}")
+    print(f"   Сумма: {total}₽")
+    print(f"   Статус: новый")
+
+def change_status(orders):
+
+    if not orders:
+        print("\n❌ Нет заказов")
+        return
+    
+    show_orders(orders)
+    
+    try:
+        order_id = int(input("\n Введите ID заказа: "))
+    except ValueError:
+        print("❌ Ошибка: введите число")
+        return
+    
+    order = None
+    for o in orders:
+        if o["id"] == order_id:
+            order = o
+            break
+    
+    if not order:
+        print(f"❌ Заказ №{order_id} не найден")
+        return
+    
+    print(f"\nТекущий статус: {order['status']}")
+    print("\nДоступные статусы:")
+    print("1. новый")
+    print("2. готовится")
+    print("3. доставляется")
+    print("4. выполнен")
+    
+    try:
+        choice = int(input("Выберите статус (1-4): "))
+        statuses = ["новый", "готовится", "доставляется", "выполнен"]
+        if 1 <= choice <= 4:
+            old_status = order["status"]
+            order["status"] = statuses[choice - 1]
+            save_orders(orders)
+            print(f"✅ Статус изменён: {old_status} → {order['status']}")
+        else:
+            print("❌ Неверный выбор")
+    except ValueError:
+        print("❌ Ошибка")
+
+def cancel_order(orders):
+    if not orders:
+        print("\n❌ Нет заказов")
+        return
+    
+    show_orders(orders)
+    
+    try:
+        order_id = int(input("\n Введите ID заказа для отмены: "))
+    except ValueError:
+        print("❌ Ошибка: введите число")
+        return
+    
+    for o in orders:
+        if o["id"] == order_id:
+            if o["status"] == "отменён":
+                print("❌ Заказ уже отменён")
+                return
+            if o["status"] == "выполнен":
+                print("❌ Нельзя отменить выполненный заказ")
+                return
+            
+            confirm = input(f" Точно отменить заказ №{order_id}? (да/нет): ").lower()
+            if confirm == "да":
+                o["status"] = "отменён"
+                save_orders(orders)
+                print(f"✅ Заказ №{order_id} отменён")
+            else:
+                print("❌ Отмена отменена")
+            return
+    
+    print(f"❌ Заказ №{order_id} не найден")
+
+def financial_report(orders):
+    if not orders:
+        print("\n Нет данных для отчёта")
+        return
+    
+    completed = [o for o in orders if o["status"] == "выполнен"]
+    canceled = [o for o in orders if o["status"] == "отменён"]
+    
+    total_revenue = sum(o["total"] for o in completed)
+    total_canceled = sum(o["total"] for o in canceled)
+    
+    print("\n" + "-" * 50)
+    print("            ФИНАНСОВЫЙ ОТЧЁТ")
+    print("-" * 50)
+    print(f"Всего заказов:      {len(orders)}")
+    print(f"Выполненных:        {len(completed)}")
+    print(f"Отменённых:         {len(canceled)}")
+    print(f"Выручка:            {total_revenue:.2f}₽")
+    print(f"Потеряно от отмен:  {total_canceled:.2f}₽")
+    
+    if len(orders) > 0:
+        success_rate = (len(completed) / len(orders)) * 100
+        print(f" % выполнения:       {success_rate:.1f}%")
+    
+    print("-" * 50)
+
+def search_by_customer(orders):
+    if not orders:
+        print("\n❌ Нет заказов")
+        return
+    
+    name = input("\n Введите имя клиента: ").strip().lower()
+    if not name:
+        print("❌ Введите имя")
+        return
+    
+    found = [o for o in orders if name in o["customer"].lower()]
+    
+    if not found:
+        print(f"❌ Заказов от клиента '{name}' не найдено")
+        return
+    
+    print(f"\n Найдено заказов: {len(found)}")
+    for o in found:
+        print(f"   №{o['id']} | {o['date']} | {o['total']}₽ | {o['status']}")
+
+#ГЛАВНАЯ ФУНКЦИЯ-----------------------------------------------------
+
+def main():
+    orders = load_orders()
+    
+    print("\n Программа запущена")
+    print(f" Загружено заказов: {len(orders)}")
+    
+    while True:
+        show_menu()
+        choice = input(" Ваш выбор: ").strip()
+        
+        if choice == "0":
+            print("\n До свидания! Спасибо за использование программы")
+            print(f" Всего обработано заказов: {len(orders)}")
+            break
+        
+        elif choice == "1":
+            show_orders(orders)
+        
+        elif choice == "2":
+            new_order(orders)
+        
+        elif choice == "3":
+            change_status(orders)
+        
+        elif choice == "4":
+            cancel_order(orders)
+        
+        elif choice == "5":
+            financial_report(orders)
+        
+        elif choice == "6":
+            search_by_customer(orders)
+        
+        else:
+            print("❌ Неверный выбор! Введите число от 0 до 6")
+
+#ЗАПУСК---------------------------------------------------
+if __name__ == "__main__":
+    main()
